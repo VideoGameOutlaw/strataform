@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <initializer_list>
 #include <cstdio>
 #include <sstream>
 
@@ -198,6 +199,14 @@ Bytes Driver::state() {
   return out;
 }
 
+// Joins pieces in the order written. A braced list is evaluated left to right, which chained `+` is not, and the pieces
+// draw random numbers: the same seed must give the same commands with every compiler.
+static std::string join(std::initializer_list<std::string> pieces) {
+  std::string out;
+  for (auto& p : pieces) out += p;
+  return out;
+}
+
 std::string random_command(Rng& rng, bool& in_tx, bool crash_safe) {
   auto leaf = [&] { return std::string(1, char('a' + rng.below(5))); };
   auto dir = [&]() -> std::string {
@@ -209,7 +218,7 @@ std::string random_command(Rng& rng, bool& in_tx, bool crash_safe) {
     if (k == 0) return std::string("/d");
     if (k == 1) return std::string("/d/e");
     if (k == 2) return std::string("/f");
-    return dir() + "/" + leaf();
+    return join({dir(), "/", leaf()});
   };
   auto n = [&](u64 m) { return std::to_string(rng.below(m)); };
   u64 r = rng.below(in_tx ? 80 : crash_safe ? 92 : 112);
@@ -217,41 +226,41 @@ std::string random_command(Rng& rng, bool& in_tx, bool crash_safe) {
     in_tx = false;
     return rng.below(3) ? "txcommit" : "txabort";
   }
-  if (r < 10) return "create " + path();
-  if (r < 15) return "mkdir " + path();
-  if (r < 31) return "write " + path() + " " + n(rng.below(3) ? 3000 : 40000) + " " + n(rng.below(4) ? 2500 : 20000) + " " + n(1000);
-  if (r < 34) return "trunc " + path() + " " + n(30000);
-  if (r < 37) return "punch " + path() + " " + n(20000) + " " + std::to_string(1 + rng.below(20000));
-  if (r < 49) return "rename " + path() + " " + path() + " " + (rng.below(4) ? "0" : n(3));
-  if (r < 53) return "link " + path() + " " + path();
-  if (r < 56) return "symlink " + (rng.below(2) ? dir() + "/" + leaf() : leaf()) + " " + (rng.below(3) ? path() : "/s");
-  if (r < 62) return "unlink " + path();
-  if (r < 65) return "rmdir " + path();
-  if (r < 69) return "setx " + path() + " x" + n(3) + " v" + n(100000);
-  if (r < 71) return "delx " + path() + " x" + n(3);
-  if (r < 73) return "chmod " + path() + " " + (rng.below(2) ? "600" : "755");
-  if (r < 76) return "reflink " + path() + " " + path();
-  if (r < 80) return "read " + path() + " " + n(30000) + " " + n(30000);
+  if (r < 10) return join({"create ", path()});
+  if (r < 15) return join({"mkdir ", path()});
+  if (r < 31) return join({"write ", path(), " ", n(rng.below(3) ? 3000 : 40000), " ", n(rng.below(4) ? 2500 : 20000), " ", n(1000)});
+  if (r < 34) return join({"trunc ", path(), " ", n(30000)});
+  if (r < 37) return join({"punch ", path(), " ", n(20000), " ", std::to_string(1 + rng.below(20000))});
+  if (r < 49) return join({"rename ", path(), " ", path(), " ", (rng.below(4) ? "0" : n(3))});
+  if (r < 53) return join({"link ", path(), " ", path()});
+  if (r < 56) return join({"symlink ", (rng.below(2) ? join({dir(), "/", leaf()}) : leaf()), " ", (rng.below(3) ? path() : "/s")});
+  if (r < 62) return join({"unlink ", path()});
+  if (r < 65) return join({"rmdir ", path()});
+  if (r < 69) return join({"setx ", path(), " x", n(3), " v", n(100000)});
+  if (r < 71) return join({"delx ", path(), " x", n(3)});
+  if (r < 73) return join({"chmod ", path(), " ", (rng.below(2) ? "600" : "755")});
+  if (r < 76) return join({"reflink ", path(), " ", path()});
+  if (r < 80) return join({"read ", path(), " ", n(30000), " ", n(30000)});
   if (r < 82) {
     in_tx = true;
     return "txbegin";
   }
   if (r < 88) return rng.below(8) ? "fsync" : rng.below(2) ? "defrag" : "trim";
   if (r < 90) return "sync";
-  if (r < 91) return "snap n" + n(3);
-  if (r < 92) return "dropsnap n" + n(3);
-  if (r < 95) return "stat " + path();
-  if (r < 96) return "lstat " + path();
-  if (r < 98) return "ls " + dir() + "/";
-  if (r < 99) return "readlink " + path();
-  if (r < 100) return "getx " + path() + " x" + n(3);
-  if (r < 101) return "listx " + path();
-  if (r < 103) return "open " + path() + " " + n(3);
-  if (r < 105) return "close " + n(3);
-  if (r < 107) return "hwrite " + n(3) + " " + n(5000) + " " + n(3000) + " " + n(1000);
-  if (r < 109) return "hread " + n(3) + " " + n(5000) + " " + n(5000);
-  if (r < 110) return rng.below(2) ? "quota 0 0" : "quota " + std::to_string(20000 + rng.below(90000)) + " " + std::to_string(8 + rng.below(20));
-  if (r < 111) return "sdump n" + n(3);
+  if (r < 91) return join({"snap n", n(3)});
+  if (r < 92) return join({"dropsnap n", n(3)});
+  if (r < 95) return join({"stat ", path()});
+  if (r < 96) return join({"lstat ", path()});
+  if (r < 98) return join({"ls ", dir(), "/"});
+  if (r < 99) return join({"readlink ", path()});
+  if (r < 100) return join({"getx ", path(), " x", n(3)});
+  if (r < 101) return join({"listx ", path()});
+  if (r < 103) return join({"open ", path(), " ", n(3)});
+  if (r < 105) return join({"close ", n(3)});
+  if (r < 107) return join({"hwrite ", n(3), " ", n(5000), " ", n(3000), " ", n(1000)});
+  if (r < 109) return join({"hread ", n(3), " ", n(5000), " ", n(5000)});
+  if (r < 110) return rng.below(2) ? "quota 0 0" : join({"quota ", std::to_string(20000 + rng.below(90000)), " ", std::to_string(8 + rng.below(20))});
+  if (r < 111) return join({"sdump n", n(3)});
   return "dump";
 }
 
