@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strataform: core log of a copy-on-write file system</title>
+<meta name="description" content="Watch blocks copied up to the root, crack a block and see it heal, pull the plug at any instant.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23e9dfc8'/%3E%3Cpath d='M5 1h6v4H5z' fill='%23b4512d'/%3E%3Cpath d='M5 6h6v4H5z' fill='%234d7068'/%3E%3Cpath d='M5 11h6v4H5z' fill='%23c79a3e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="sheet-head">
+  <div class="title">
+    <p class="stamp">Borehole record</p>
+    <h1>Strataform</h1>
+    <p class="lede">A file system in which nothing that is in use is ever overwritten. Each change drills
+      fresh core, and the old layers stay where they were until nobody refers to them.</p>
+  </div>
+  <dl class="plate">
+    <div><dt>Hole</dt><dd>SF-1</dd></div>
+    <div><dt>Logged by</dt><dd>your browser</dd></div>
+    <div><dt>Method</dt><dd>copy on write</dd></div>
+    <div><dt>Source</dt><dd><a href="https://github.com/VideoGameOutlaw/strataform">C++ project</a></dd></div>
+  </dl>
+</header>
+<nav aria-label="Sections">
+  <a href="#core">1 Core</a><a href="#boreholes">2 Boreholes</a><a href="#plug">3 Plug</a><a href="#quarry">4 Quarry</a>
+</nav>
+<main>
+  <section id="core" aria-labelledby="core-h">
+    <h2 id="core-h"><span>1</span> Copying up to the root</h2>
+    <p>Add or remove a key, then commit. Only the nodes on the path to that key are written again, each in
+      a new place; everything else is shared. Every group of changes has its own lithology. A snapshot is
+      one more pointer to a root. Each node is stored twice: crack one copy and a read heals it, crack
+      both and the checksum in its parent still refuses to accept it.</p>
+    <div class="tools" role="group" aria-label="Tree controls">
+      <button type="button" data-do="put">Add a key</button>
+      <button type="button" data-do="del">Remove a key</button>
+      <button type="button" data-do="commit" class="strong">Commit</button>
+      <button type="button" data-do="snap">Snapshot</button>
+      <button type="button" data-do="unsnap">Drop oldest snapshot</button>
+      <button type="button" data-do="read">Read everything</button>
+      <button type="button" data-do="reset">New hole</button>
+    </div>
+    <div class="two">
+      <figure>
+        <canvas id="tree" aria-label="Section through the tree: live root and snapshots at the top, leaves below"></canvas>
+        <figcaption>Section. Flags are roots: the live one and one for each snapshot.</figcaption>
+      </figure>
+      <figure>
+        <canvas id="tray" tabindex="0" role="application" aria-label="Core tray: one cell per device block. Arrow keys move, Enter cracks the block."></canvas>
+        <figcaption>Core tray, one cell for each block on the device. Click a cell, or use the arrow keys and
+          Enter, to crack it.</figcaption>
+      </figure>
+    </div>
+    <p class="note" id="core-note" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="boreholes" aria-labelledby="holes-h">
+    <h2 id="holes-h"><span>2</span> Healing from parity</h2>
+    <p>Five devices drilled side by side. Each extent is as wide as it needs to be, from one data column to
+      three, plus two parity columns that are never on the same device as anything else in the extent.
+      Crack any cells you like. A read finds bad columns by checksum, solves for them over
+      GF(2<sup>8</sup>) and writes them back; a third loss in one extent is reported, never guessed.</p>
+    <div class="tools" role="group" aria-label="Pool controls">
+      <button type="button" data-do="hit">Crack three cells at random</button>
+      <button type="button" data-do="device">Lose a whole device</button>
+      <button type="button" data-do="scrub" class="strong">Scrub</button>
+      <button type="button" data-do="fresh">New pool</button>
+    </div>
+    <figure>
+      <canvas id="holes" tabindex="0" role="application" aria-label="Five boreholes. Arrow keys move, Enter cracks a cell."></canvas>
+      <figcaption>Letters name extents; hatched cells are parity. Select a cell to crack it.</figcaption>
+    </figure>
+    <p class="note" id="holes-note" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="plug" aria-labelledby="plug-h">
+    <h2 id="plug-h"><span>3</span> Pulling the plug</h2>
+    <p>A program replaces its report the careful way: write a draft, fsync, rename it over the report, fsync,
+      and later sync. Choose the moment the power fails. Between two flushes the device may have kept any
+      subset of what was in flight, so tick what survived, or read the table of everything possible.</p>
+    <div class="tools">
+      <label class="slide">Moment of failure <input type="range" id="moment" min="0" max="3" value="0"></label>
+      <label class="check"><input type="checkbox" id="noflush"> Remove the flush before the uberblock</label>
+    </div>
+    <figure>
+      <canvas id="timeline" aria-label="Timeline of device writes, divided by flushes"></canvas>
+      <figcaption>Writes in order. Vertical rules are flushes; the red line is the power cut.</figcaption>
+    </figure>
+    <div class="two">
+      <fieldset id="survivors"><legend>What reached the device</legend><div class="boxes"></div></fieldset>
+      <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
+    </div>
+    <div id="table"></div>
+  </section>
+
+  <section id="quarry" aria-labelledby="quarry-h">
+    <h2 id="quarry-h"><span>4</span> Dressing the face</h2>
+    <p>Copy on write scatters a file that is overwritten in place. Defragmentation lays its extents in order
+      again. Snapshots and reflinks that share an extent are pointed at its new position, so the space they
+      save is kept.</p>
+    <div class="tools" role="group" aria-label="Defragmentation controls">
+      <button type="button" data-do="scatter">Overwrite at random</button>
+      <button type="button" data-do="keep">Take snapshot</button>
+      <button type="button" data-do="forget">Drop snapshot</button>
+      <button type="button" data-do="dress" class="strong">Defragment</button>
+      <button type="button" data-do="again">New files</button>
+    </div>
+    <figure>
+      <canvas id="face" aria-label="Quarry face: blocks of three files and their order"></canvas>
+      <figcaption>Numbers are positions within each file. A dot marks an extent also held by the snapshot.</figcaption>
+    </figure>
+    <p class="note" id="face-note" role="status" aria-live="polite"></p>
+  </section>
+</main>
+<footer>
+  <p>The page runs a compact TypeScript model. Its trees, parity and crash outcomes are tested against
+    recorded runs of the C++ file system. Built by Claude Opus 5.5, published as an experiment.</p>
+</footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

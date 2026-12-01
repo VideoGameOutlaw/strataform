@@ -1,0 +1,11 @@
+{
+  "name": "strataform-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test tests/model.test.mjs tests/smoke.test.mjs",
+    "test:page": "node tests/page.mjs"
+  },
+  "devDependencies": { "typescript": "5.9.3" }
+}

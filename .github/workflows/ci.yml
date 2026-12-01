@@ -1,0 +1,57 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} && cmake --build build -j4
+      - run: ./build/tests
+      - run: python3 spec/model.py ./build/strataform --ops 300000
+      - run: ./build/strataform crash-test --seeds 30
+      - run: sh scripts/cli-test.sh ./build/strataform
+      - run: ./build/bench quick
+  sanitizers:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      # ThreadSanitizer needs less address randomisation than newer kernels use.
+      - run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: CXX=clang++ sh scripts/build.sh ${{ matrix.mode }} tests
+      - run: ./build/${{ matrix.mode }}/tests
+        env:
+          STRATA_SCALE: "0.2"
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/build.sh release
+      - run: ./build/release/tests
+      - run: python3 spec/model.py ./build/release/strataform --ops 100000
+      - run: sh scripts/cli-test.sh ./build/release/strataform
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sh scripts/build.sh release strataform
+        env:
+          CXX: clang++
+      # The recorded runs must be what the current C++ code produces.
+      - run: ./build/release/strataform trace | diff - web/tests/recorded.json
+      - run: npm install --no-audit --no-fund && npx tsc -p tsconfig.json && npm test
+        working-directory: web
+      - run: npm install --no-save --no-audit --no-fund playwright@1.65.0 && npx playwright install --with-deps chromium && node tests/page.mjs
+        working-directory: web
